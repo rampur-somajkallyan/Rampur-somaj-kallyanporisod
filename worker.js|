@@ -1,0 +1,83 @@
+
+const ADMIN_TOKEN = "CHANGE_THIS_TO_A_LONG_SECRET_TOKEN";
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const headers = {
+      "Content-Type": "application/json; charset=utf-8",
+      "Access-Control-Allow-Origin": "*"
+    };
+
+    const json = (data, status = 200) =>
+      new Response(JSON.stringify(data), { status, headers });
+
+    if (request.method === "OPTIONS") {
+      return new Response(null, {
+        headers: {
+          ...headers,
+          "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+          "Access-Control-Allow-Headers": "Content-Type, Authorization"
+        }
+      });
+    }
+
+    try {
+      if (url.pathname === "/api/register" && request.method === "POST") {
+        const data = await request.json();
+
+        if (!data.name || !data.father || !data.phone || !data.address) {
+          return json({ success: false, message: "সব প্রয়োজনীয় তথ্য দিন।" }, 400);
+        }
+
+        const id = crypto.randomUUID();
+
+        await env.DB.prepare(`
+          INSERT INTO members
+          (id, name, father, phone, email, address, status, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, 'pending', datetime('now'))
+        `).bind(
+          id, data.name, data.father, data.phone,
+          data.email || "", data.address
+        ).run();
+
+        return json({
+          success: true,
+          message: "আপনার আবেদন সফলভাবে জমা হয়েছে। অনুমোদনের অপেক্ষায় থাকুন।"
+        });
+      }
+
+      if (url.pathname.startsWith("/api/admin/")) {
+        if (request.headers.get("Authorization") !== `Bearer ${env.ADMIN_TOKEN}`) {
+          return json({ message: "অ্যাডমিন অনুমতি নেই।" }, 401);
+        }
+
+        if (url.pathname === "/api/admin/members" && request.method === "GET") {
+          const result = await env.DB.prepare(
+            "SELECT * FROM members ORDER BY created_at DESC"
+          ).all();
+
+          return json({ members: result.results });
+        }
+
+        if (url.pathname === "/api/admin/status" && request.method === "POST") {
+          const data = await request.json();
+
+          if (!data.id || !["approved", "rejected", "pending"].includes(data.status)) {
+            return json({ message: "ভুল তথ্য।" }, 400);
+          }
+
+          await env.DB.prepare(
+            "UPDATE members SET status = ? WHERE id = ?"
+          ).bind(data.status, data.id).run();
+
+          return json({ success: true, message: "আবেদনের অবস্থা হালনাগাদ হয়েছে।" });
+        }
+      }
+
+      return json({ message: "API পাওয়া যায়নি।" }, 404);
+    } catch (error) {
+      return json({ success: false, message: "সার্ভারে সমস্যা হয়েছে।" }, 500);
+    }
+  }
+};
