@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cold-scene-ddfb",
+  "main": "index.js",
+  "compatibility_date": "2026-12-31",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "rampur-bember",
+      "database_id": "f00d584821724e2e72678b0dc5da1055"
+    }
+  ]
+}
